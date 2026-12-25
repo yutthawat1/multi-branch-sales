@@ -14,8 +14,22 @@ const POSITIONS = [
 type Branch = { branch_code: string; name: string | null };
 
 export default function LoginPage() {
-  const supabase = useMemo(() => createClient(), []);
   const router = useRouter();
+
+  // ป้องกันหน้าเว็บพังและปุ่มค้าง หากยังไม่ได้ตั้งค่า .env.local หรือยังไม่รีสตาร์ทเซิร์ฟเวอร์
+  const { supabase, initError } = useMemo(() => {
+    try {
+      return { supabase: createClient(), initError: null as string | null };
+    } catch (err) {
+      return {
+        supabase: null,
+        initError:
+          err instanceof Error
+            ? `ตั้งค่า Supabase ไม่ถูกต้อง: ${err.message}`
+            : 'ไม่สามารถเชื่อมต่อ Supabase ได้ กรุณาตรวจสอบไฟล์ .env.local',
+      };
+    }
+  }, []);
 
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -32,8 +46,10 @@ export default function LoginPage() {
   const [message, setMessage] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
 
   useEffect(() => {
+    if (!supabase) return;
+
     async function loadBranches() {
-      const { data, error } = await supabase
+      const { data, error } = await supabase!
         .from('branches')
         .select('branch_code, name')
         .eq('is_active', true)
@@ -57,9 +73,19 @@ export default function LoginPage() {
     loadBranches();
   }, [supabase]);
 
+  function handleSwitchMode(nextMode: 'login' | 'register') {
+    setMode(nextMode);
+    setMessage(null);
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setMessage(null);
+
+    if (!supabase) {
+      setMessage({ type: 'error', text: initError || 'ยังไม่ได้เชื่อมต่อ Supabase' });
+      return;
+    }
 
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail.endsWith('@gmail.com')) {
@@ -108,7 +134,6 @@ export default function LoginPage() {
         });
         if (error) throw error;
 
-        // กรณีปิด Confirm Email ไว้ Supabase จะสร้าง Session ให้ทันที
         if (data.session) {
           router.push('/');
           router.refresh();
@@ -135,32 +160,45 @@ export default function LoginPage() {
     }
   }
 
+  const inputClass =
+    'w-full border border-slate-300 rounded-lg px-3 py-2 text-sm text-black bg-white placeholder:text-slate-400 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none';
+
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-100 p-4">
+    <div className="min-h-screen flex items-center justify-center bg-slate-100 p-4 text-black">
       <div className="w-full max-w-md bg-white rounded-2xl shadow-lg p-6 space-y-6">
         <div className="text-center">
-          <h1 className="text-2xl font-bold text-slate-800">ระบบยอดขายรายวันหลายสาขา</h1>
+          <h1 className="text-2xl font-bold text-slate-900">ระบบยอดขายรายวันหลายสาขา</h1>
           <p className="text-sm text-slate-500 mt-1">
             {mode === 'login' ? 'เข้าสู่ระบบด้วย Gmail ของคุณ' : 'ลงทะเบียนผู้ใช้งานใหม่'}
           </p>
         </div>
 
-        {/* สลับโหมด Login / สมัครสมาชิก */}
-        <div className="grid grid-cols-2 bg-slate-100 p-1 rounded-lg">
+        {initError && (
+          <div className="p-3 rounded-lg text-sm bg-red-50 text-red-700 border border-red-200">
+            {initError}
+          </div>
+        )}
+
+        {/* ปุ่มสลับเมนู เข้าสู่ระบบ / สมัครสมาชิก */}
+        <div className="grid grid-cols-2 bg-slate-100 p-1 rounded-lg gap-1">
           <button
             type="button"
-            onClick={() => { setMode('login'); setMessage(null); }}
-            className={`py-2 rounded-md text-sm font-medium transition ${
-              mode === 'login' ? 'bg-white shadow text-blue-600' : 'text-slate-600'
+            onClick={() => handleSwitchMode('login')}
+            className={`py-2 rounded-md text-sm font-medium cursor-pointer transition ${
+              mode === 'login'
+                ? 'bg-white shadow text-blue-600'
+                : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             เข้าสู่ระบบ
           </button>
           <button
             type="button"
-            onClick={() => { setMode('register'); setMessage(null); }}
-            className={`py-2 rounded-md text-sm font-medium transition ${
-              mode === 'register' ? 'bg-white shadow text-blue-600' : 'text-slate-600'
+            onClick={() => handleSwitchMode('register')}
+            className={`py-2 rounded-md text-sm font-medium cursor-pointer transition ${
+              mode === 'register'
+                ? 'bg-white shadow text-blue-600'
+                : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             สมัครสมาชิก
@@ -180,7 +218,7 @@ export default function LoginPage() {
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="เช่น สมชาย ใจดี"
-                  className="w-full border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+                  className={inputClass}
                 />
               </div>
 
@@ -195,7 +233,7 @@ export default function LoginPage() {
                       className={`flex items-center gap-2 border rounded-lg px-3 py-2 cursor-pointer text-sm ${
                         position === pos.value
                           ? 'border-blue-600 bg-blue-50 text-blue-700 font-medium'
-                          : 'border-slate-200 text-slate-700'
+                          : 'border-slate-200 text-slate-800 bg-white'
                       }`}
                     >
                       <input
@@ -221,11 +259,13 @@ export default function LoginPage() {
                     required
                     value={branchCode}
                     onChange={(e) => setBranchCode(e.target.value)}
-                    className="w-full border rounded-lg px-3 py-2 text-sm bg-white focus:ring-2 focus:ring-blue-500 outline-none"
+                    className={inputClass}
                   >
-                    <option value="">-- เลือกเลขสาขา --</option>
+                    <option value="" className="text-black bg-white">
+                      -- เลือกเลขสาขา --
+                    </option>
                     {branches.map((b) => (
-                      <option key={b.branch_code} value={b.branch_code}>
+                      <option key={b.branch_code} value={b.branch_code} className="text-black bg-white">
                         สาขา {b.branch_code} {b.name ? `(${b.name})` : ''}
                       </option>
                     ))}
@@ -246,7 +286,7 @@ export default function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="example@gmail.com"
-              className="w-full border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+              className={inputClass}
             />
           </div>
 
@@ -259,7 +299,7 @@ export default function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="อย่างน้อย 6 ตัวอักษร"
-              className="w-full border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-blue-500 outline-none"
+              className={inputClass}
             />
           </div>
 
@@ -278,7 +318,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2.5 rounded-lg text-sm disabled:opacity-50 transition"
+            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2.5 rounded-lg text-sm cursor-pointer disabled:opacity-50 transition"
           >
             {loading ? 'กำลังดำเนินการ...' : mode === 'login' ? 'เข้าสู่ระบบ' : 'สมัครสมาชิก'}
           </button>
