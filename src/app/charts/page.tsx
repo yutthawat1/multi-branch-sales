@@ -3,7 +3,6 @@ import { createClient } from '@/lib/supabase/server';
 import Navbar from '@/components/Navbar';
 import ChartsDashboard from '@/components/ChartsDashboard';
 
-export const instant = false;
 export default async function ChartsPage() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -20,9 +19,9 @@ export default async function ChartsPage() {
   const maxDays = profile.role === 'admin' || profile.role === 'fc' ? 30 : 7;
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-slate-50 text-black">
       <Navbar profile={profile} />
-      <main className="max-w-7xl mx-auto p-4 sm:p-6">
+      <main className="max-w-7xl mx-auto p-4 sm:p-6 text-black">
         <ChartsDashboard maxDays={maxDays} />
       </main>
     </div>

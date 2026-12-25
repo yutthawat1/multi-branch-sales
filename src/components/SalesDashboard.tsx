@@ -22,6 +22,8 @@ import {
   Table2,
   RotateCcw,
   Layers,
+  Copy,
+  Check,
 } from 'lucide-react';
 
 type Profile = {
@@ -52,6 +54,7 @@ type Entry = {
 
 type ShiftKey = 'morning' | 'afternoon' | 'night';
 type NoticeState = { type: 'success' | 'error' | 'info'; text: string } | null;
+
 
 const SHIFTS: {
   key: ShiftKey;
@@ -392,6 +395,65 @@ export default function SalesDashboard({ profile }: { profile: Profile }) {
       return `${v1} ${item.unit_1} / ${v2} ${item.unit_2}`;
     }
     return `${v1}`;
+  }
+
+  const [copied, setCopied] = useState(false);
+
+  async function handleCopyTable() {
+    const shiftLabel =
+      ALL_TABLE_SHIFTS.find((s) => s.key === viewTableShift)?.label ?? viewTableShift;
+
+    // หัวตาราง (คั่นด้วย Tab เพื่อให้วางใน Excel / Google Sheets ลงช่องอัตโนมัติ)
+    const headers = [
+      'รายการ',
+      'หน่วย',
+      ...branches.map((b) => `สาขา ${b.branch_code}${b.name ? ` (${b.name})` : ''}`),
+    ];
+
+    // แถวข้อมูลแต่ละรายการ
+    const rows = items.map((item) => {
+      const unitLabel =
+        item.input_count === 2 && item.unit_2
+          ? `${item.unit_1} / ${item.unit_2}`
+          : item.unit_1;
+
+      const values = branches.map(
+        (b) => getCellDisplay(b.branch_code, item, viewTableShift) ?? '-'
+      );
+
+      return [item.name, unitLabel, ...values];
+    });
+
+    const tsvText = [
+      `ยอดขายประจำวันที่ ${saleDate} (${shiftLabel})`,
+      headers.join('\t'),
+      ...rows.map((r) => r.join('\t')),
+    ].join('\n');
+
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(tsvText);
+      } else {
+        // รองรับกรณีเปิดผ่าน HTTP / IP วง LAN
+        const textarea = document.createElement('textarea');
+        textarea.value = tsvText;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+      }
+
+      setCopied(true);
+      setNotice({
+        type: 'success',
+        text: `คัดลอกตาราง (${shiftLabel}) เรียบร้อยแล้ว สามารถนำไปวางใน Excel, Google Sheets หรือแชทได้ทันที`,
+      });
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setNotice({ type: 'error', text: 'ไม่สามารถคัดลอกตารางได้ กรุณาลองใหม่อีกครั้ง' });
+    }
   }
 
   const canChangeBranch = profile.role === 'admin' || profile.role === 'fc';
@@ -772,21 +834,37 @@ export default function SalesDashboard({ profile }: { profile: Profile }) {
                   </div>
                 </div>
 
-                <div className="flex flex-wrap gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200/70">
-                  {ALL_TABLE_SHIFTS.map((s) => (
-                    <button
-                      key={s.key}
-                      type="button"
-                      onClick={() => setViewTableShift(s.key)}
-                      className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                        viewTableShift === s.key
-                          ? s.activeClass
-                          : 'text-slate-600 hover:text-black'
-                      }`}
-                    >
-                      {s.label}
-                    </button>
-                  ))}
+                
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200/70">
+                    {ALL_TABLE_SHIFTS.map((s) => (
+                      <button
+                        key={s.key}
+                        type="button"
+                        onClick={() => setViewTableShift(s.key)}
+                        className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                          viewTableShift === s.key
+                            ? s.activeClass
+                            : 'text-slate-600 hover:text-black'
+                        }`}
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleCopyTable}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                      copied
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50 hover:text-black'
+                    }`}
+                  >
+                    {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copied ? 'คัดลอกแล้ว' : 'คัดลอกตาราง'}
+                  </button>
                 </div>
               </div>
 

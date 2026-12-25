@@ -7,9 +7,7 @@ import { createClient } from '@/lib/supabase/client';
 import {
   BarChart3,
   Table2,
-  FileSpreadsheet,
   LogOut,
-  ExternalLink,
   Store,
   Menu,
   X,
@@ -50,8 +48,6 @@ export default function Navbar({ profile }: { profile: Profile }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
-  const sheetUrl = process.env.NEXT_PUBLIC_GOOGLE_SHEET_URL;
-  const canViewSheet = (profile.role === 'admin' || profile.role === 'fc') && Boolean(sheetUrl);
   const roleStyle = ROLE_STYLES[profile.role];
   const initial = (profile.full_name?.trim().charAt(0) || 'U').toUpperCase();
 
@@ -118,20 +114,6 @@ export default function Navbar({ profile }: { profile: Profile }) {
               );
             })}
           </nav>
-
-          {/* ปุ่มลิงก์ Google Sheet (เฉพาะ Admin / FC) */}
-          {canViewSheet && (
-            <a
-              href={sheetUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="hidden md:inline-flex items-center gap-1.5 text-sm font-semibold px-3.5 py-1.5 rounded-xl text-emerald-700 bg-emerald-50 border border-emerald-200/80 hover:bg-emerald-100 hover:border-emerald-300 transition-all shadow-2xs"
-            >
-              <FileSpreadsheet className="w-4 h-4" />
-              <span>Google Sheet</span>
-              <ExternalLink className="w-3.5 h-3.5 opacity-70" />
-            </a>
-          )}
         </div>
 
         {/* ด้านขวา: ข้อมูลผู้ใช้ + ปุ่มออกจากระบบ */}
@@ -238,22 +220,6 @@ export default function Navbar({ profile }: { profile: Profile }) {
                 </Link>
               );
             })}
-
-            {canViewSheet && (
-              <a
-                href={sheetUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => setMobileOpen(false)}
-                className="flex items-center justify-between text-sm font-semibold px-3.5 py-2.5 rounded-xl text-emerald-700 bg-emerald-50 border border-emerald-200/80 hover:bg-emerald-100 transition-all"
-              >
-                <span className="flex items-center gap-2.5">
-                  <FileSpreadsheet className="w-4 h-4" />
-                  เปิด Google Sheet
-                </span>
-                <ExternalLink className="w-4 h-4 opacity-70" />
-              </a>
-            )}
           </div>
 
           <div className="pt-2 border-t border-slate-100">

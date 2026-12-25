@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import Navbar from '@/components/Navbar';
 import SalesDashboard from '@/components/SalesDashboard';
 
-export const instant = false;
+
 export default async function HomePage() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
