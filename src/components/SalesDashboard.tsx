@@ -238,6 +238,7 @@ export default function SalesDashboard({ profile }: { profile: Profile }) {
   }
 
   // บันทึกข้อมูล (ครั้งแรก) หรือ บันทึกการแก้ไข
+ // บันทึกข้อมูล (ครั้งแรก) หรือ บันทึกการแก้ไข พร้อมซิงค์เข้า Google Sheet ทันที
   async function handleSaveShift() {
     if (!sheetId || !selectedBranch) return;
     if (isShiftSaved && !isEditMode) {
@@ -250,6 +251,8 @@ export default function SalesDashboard({ profile }: { profile: Profile }) {
 
     setSaving(true);
     setNotice(null);
+
+    const actionType: 'save' | 'edit' = isEditMode ? 'edit' : 'save';
 
     const payload = items.map((item) => {
       const v = formValues[item.id] || { val_1: '', val_2: '' };
@@ -274,24 +277,64 @@ export default function SalesDashboard({ profile }: { profile: Profile }) {
       return;
     }
 
-    if (activeShift === 'night') {
-      await supabase.rpc('finalize_night_shift_totals', {
+    // คำนวณรวมทั้งวันเมื่อบันทึกกะดึก หรือเมื่อแก้ไขกะเช้า/บ่ายหลังกะดึกถูกบันทึกไปแล้ว
+    const shouldFinalizeTotals = activeShift === 'night' || savedShiftsMap.night;
+    if (shouldFinalizeTotals) {
+      const { error: rpcError } = await supabase.rpc('finalize_night_shift_totals', {
         p_sheet_id: sheetId,
         p_branch_code: selectedBranch,
       });
+      if (rpcError) {
+        await loadDailyData();
+        setSaving(false);
+        setNotice({
+          type: 'error',
+          text: `บันทึกผลัดแล้ว แต่คำนวณยอดรวมทั้งวันไม่สำเร็จ: ${rpcError.message}`,
+        });
+        return;
+      }
     }
 
+    // อัปเดตตารางบนหน้าเว็บทันที
     await loadDailyData();
     setIsEditMode(false);
-    setViewTableShift(activeShift === 'night' ? 'total' : activeShift);
-    setNotice({
-      type: 'success',
-      text:
-        activeShift === 'night'
-          ? 'บันทึกผลัดดึกและคำนวณยอดรวมทั้งวัน (SUM) เรียบร้อยแล้ว'
-          : 'บันทึกข้อมูลยอดขายเรียบร้อยแล้ว',
-    });
-    setSaving(false);
+    setViewTableShift(shouldFinalizeTotals ? 'total' : activeShift);
+
+    // ส่งคำสั่งให้ Google Sheet อัปเดตแท็บของวันนั้นทันที
+    try {
+      const syncRes = await fetch('/api/sheets/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          date: saleDate,
+          branch_code: selectedBranch,
+          shift: activeShift,
+          action: actionType,
+        }),
+      });
+
+      const syncData = await syncRes.json().catch(() => ({}));
+      if (!syncRes.ok || !syncData.ok) {
+        setNotice({
+          type: 'error',
+          text: `บันทึกในระบบแล้ว แต่ซิงค์ไป Google Sheet ไม่สำเร็จ: ${syncData.error || syncRes.status}`,
+        });
+      } else {
+        const prefix = actionType === 'edit' ? 'บันทึกการแก้ไขและอัปเดต' : 'บันทึกข้อมูลและส่งไปยัง';
+        const totalMsg = shouldFinalizeTotals ? ' (รวมทั้งวันถูกคำนวณและแสดงเรียบร้อย)' : '';
+        setNotice({
+          type: 'success',
+          text: `${prefix} Google Sheet เรียบร้อยแล้ว${totalMsg}`,
+        });
+      }
+    } catch {
+      setNotice({
+        type: 'error',
+        text: 'บันทึกในระบบแล้ว แต่ไม่สามารถเชื่อมต่อ API ซิงค์ Google Sheet ได้',
+      });
+    } finally {
+      setSaving(false);
+    }
   }
 
   // เพิ่มแถวสินค้าใหม่ (แสดงให้ทุกสาขากรอก แต่แยกข้อมูลตามสาขา)
