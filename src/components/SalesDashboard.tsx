@@ -3,7 +3,26 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import { Plus, Trash2, Save, Edit3, CheckCircle2, CalendarPlus } from 'lucide-react';
+import {
+  Plus,
+  Trash2,
+  Save,
+  Edit3,
+  CheckCircle2,
+  CalendarPlus,
+  Sun,
+  Sunset,
+  Moon,
+  Store,
+  Calendar,
+  PackagePlus,
+  Lock,
+  X,
+  AlertCircle,
+  Table2,
+  RotateCcw,
+  Layers,
+} from 'lucide-react';
 
 type Profile = {
   id: string;
@@ -32,18 +51,39 @@ type Entry = {
 };
 
 type ShiftKey = 'morning' | 'afternoon' | 'night';
+type NoticeState = { type: 'success' | 'error' | 'info'; text: string } | null;
 
-const SHIFTS: { key: ShiftKey; label: string }[] = [
-  { key: 'morning', label: 'ผลัดเช้า' },
-  { key: 'afternoon', label: 'ผลัดบ่าย' },
-  { key: 'night', label: 'ผลัดดึก' },
+const SHIFTS: {
+  key: ShiftKey;
+  label: string;
+  activeClass: string;
+  icon: typeof Sun;
+}[] = [
+  {
+    key: 'morning',
+    label: 'ผลัดเช้า',
+    activeClass: 'bg-gradient-to-r from-sky-500 to-blue-600 text-white shadow-md shadow-blue-500/20',
+    icon: Sun,
+  },
+  {
+    key: 'afternoon',
+    label: 'ผลัดบ่าย',
+    activeClass: 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-md shadow-orange-500/20',
+    icon: Sunset,
+  },
+  {
+    key: 'night',
+    label: 'ผลัดดึก',
+    activeClass: 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-500/20',
+    icon: Moon,
+  },
 ];
 
 const ALL_TABLE_SHIFTS = [
-  { key: 'total', label: 'รวมทั้งวัน' },
-  { key: 'morning', label: 'เช้า' },
-  { key: 'afternoon', label: 'บ่าย' },
-  { key: 'night', label: 'ดึก' },
+  { key: 'total', label: 'รวมทั้งวัน', activeClass: 'bg-emerald-600 text-white shadow-sm' },
+  { key: 'morning', label: 'เช้า', activeClass: 'bg-blue-600 text-white shadow-sm' },
+  { key: 'afternoon', label: 'บ่าย', activeClass: 'bg-orange-500 text-white shadow-sm' },
+  { key: 'night', label: 'ดึก', activeClass: 'bg-indigo-600 text-white shadow-sm' },
 ] as const;
 
 function getBangkokToday() {
@@ -51,7 +91,7 @@ function getBangkokToday() {
 }
 
 export default function SalesDashboard({ profile }: { profile: Profile }) {
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
 
   const [saleDate, setSaleDate] = useState(getBangkokToday());
   const [sheetId, setSheetId] = useState<string | null>(null);
@@ -72,7 +112,7 @@ export default function SalesDashboard({ profile }: { profile: Profile }) {
   const [newProductName, setNewProductName] = useState('');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<NoticeState>(null);
 
   // โหลดสาขาและรายการสินค้าทั้งหมด
   const loadBaseData = useCallback(async () => {
@@ -134,15 +174,29 @@ export default function SalesDashboard({ profile }: { profile: Profile }) {
     setIsEditMode(false);
   }, [loadDailyData]);
 
-  // ตรวจสอบว่า (วันที่ + สาขา + ผลัด) นี้ถูกบันทึกไปแล้วหรือยัง (กันบันทึกซ้ำ)
-  const isShiftSaved = useMemo(() => {
-    return entries.some(
-      (e) => e.branch_code === selectedBranch && e.shift === activeShift
-    );
-  }, [entries, selectedBranch, activeShift]);
+  // ตรวจสอบสถานะการบันทึกของแต่ละผลัดในสาขาที่เลือก
+  const savedShiftsMap = useMemo(() => {
+    const map: Record<ShiftKey, boolean> = {
+      morning: false,
+      afternoon: false,
+      night: false,
+    };
+    entries.forEach((e) => {
+      if (e.branch_code === selectedBranch && e.shift !== 'total') {
+        map[e.shift] = true;
+      }
+    });
+    return map;
+  }, [entries, selectedBranch]);
 
-  // เติมค่าลงฟอร์มตามผลัดและสาขาที่เลือก
-  useEffect(() => {
+  const isShiftSaved = savedShiftsMap[activeShift];
+
+  // แยก 11 แถวมาตรฐาน กับ แถวสินค้าเพิ่มเติม
+  const fixedItems = useMemo(() => items.filter((i) => i.is_fixed), [items]);
+  const customItems = useMemo(() => items.filter((i) => !i.is_fixed), [items]);
+
+  // ฟังก์ชันโหลดค่าเดิมกลับเข้าฟอร์ม
+  const resetFormFromEntries = useCallback(() => {
     const nextForm: Record<string, { val_1: string; val_2: string }> = {};
     items.forEach((item) => {
       const found = entries.find(
@@ -157,8 +211,12 @@ export default function SalesDashboard({ profile }: { profile: Profile }) {
       };
     });
     setFormValues(nextForm);
-    setIsEditMode(false);
   }, [items, entries, selectedBranch, activeShift]);
+
+  useEffect(() => {
+    resetFormFromEntries();
+    setIsEditMode(false);
+  }, [resetFormFromEntries]);
 
   // สร้างตารางยอดขายรายวันใหม่
   async function handleCreateDailySheet() {
@@ -171,10 +229,10 @@ export default function SalesDashboard({ profile }: { profile: Profile }) {
       .single();
 
     if (error) {
-      setNotice(`ไม่สามารถสร้างตารางได้: ${error.message}`);
+      setNotice({ type: 'error', text: `ไม่สามารถสร้างตารางได้: ${error.message}` });
     } else if (data) {
       setSheetId(data.id);
-      setNotice(`สร้างตารางประจำวันที่ ${saleDate} เรียบร้อย`);
+      setNotice({ type: 'success', text: `สร้างตารางประจำวันที่ ${saleDate} เรียบร้อยแล้ว` });
     }
     setSaving(false);
   }
@@ -182,9 +240,11 @@ export default function SalesDashboard({ profile }: { profile: Profile }) {
   // บันทึกข้อมูล (ครั้งแรก) หรือ บันทึกการแก้ไข
   async function handleSaveShift() {
     if (!sheetId || !selectedBranch) return;
-    // กันบันทึกซ้ำหากบันทึกแล้วและไม่ได้กดปุ่ม "แก้ไข"
     if (isShiftSaved && !isEditMode) {
-      setNotice('ผลัดนี้บันทึกไปแล้ว ไม่สามารถบันทึกซ้ำได้ กรุณากดปุ่ม "แก้ไขข้อมูล" หากต้องการเปลี่ยนแปลง');
+      setNotice({
+        type: 'info',
+        text: 'ผลัดนี้บันทึกไปแล้ว ไม่สามารถบันทึกซ้ำได้ กรุณากดปุ่ม "แก้ไขข้อมูล" หากต้องการเปลี่ยนแปลง',
+      });
       return;
     }
 
@@ -209,12 +269,11 @@ export default function SalesDashboard({ profile }: { profile: Profile }) {
       .upsert(payload, { onConflict: 'sheet_id,branch_code,item_id,shift' });
 
     if (error) {
-      setNotice(`บันทึกไม่สำเร็จ: ${error.message}`);
+      setNotice({ type: 'error', text: `บันทึกไม่สำเร็จ: ${error.message}` });
       setSaving(false);
       return;
     }
 
-    // ถ้าเป็นผลัดดึก ให้สั่งคำนวณ SUM รวมทั้งวันทันที (ครอบคลุมสินค้าที่เป็น NULL ในผลัดดึกด้วย)
     if (activeShift === 'night') {
       await supabase.rpc('finalize_night_shift_totals', {
         p_sheet_id: sheetId,
@@ -225,11 +284,13 @@ export default function SalesDashboard({ profile }: { profile: Profile }) {
     await loadDailyData();
     setIsEditMode(false);
     setViewTableShift(activeShift === 'night' ? 'total' : activeShift);
-    setNotice(
-      activeShift === 'night'
-        ? 'บันทึกผลัดดึกและคำนวณยอดรวมทั้งวัน (SUM) เรียบร้อยแล้ว'
-        : 'บันทึกข้อมูลเรียบร้อยแล้ว'
-    );
+    setNotice({
+      type: 'success',
+      text:
+        activeShift === 'night'
+          ? 'บันทึกผลัดดึกและคำนวณยอดรวมทั้งวัน (SUM) เรียบร้อยแล้ว'
+          : 'บันทึกข้อมูลยอดขายเรียบร้อยแล้ว',
+    });
     setSaving(false);
   }
 
@@ -249,11 +310,14 @@ export default function SalesDashboard({ profile }: { profile: Profile }) {
     });
 
     if (error) {
-      setNotice(`เพิ่มสินค้าไม่สำเร็จ: ${error.message}`);
+      setNotice({ type: 'error', text: `เพิ่มสินค้าไม่สำเร็จ: ${error.message}` });
     } else {
       setNewProductName('');
       await loadBaseData();
-      setNotice('เพิ่มแถวสินค้าใหม่เรียบร้อย (สาขาอื่นจะเห็นแถวนี้เพื่อกรอกแยกตามสาขาของตน)');
+      setNotice({
+        type: 'success',
+        text: 'เพิ่มแถวสินค้าใหม่เรียบร้อย (สาขาอื่นจะเห็นแถวนี้เพื่อกรอกแยกตามสาขาของตน)',
+      });
     }
   }
 
@@ -264,10 +328,11 @@ export default function SalesDashboard({ profile }: { profile: Profile }) {
 
     const { error } = await supabase.from('sales_items').delete().eq('id', item.id);
     if (error) {
-      setNotice(`ลบไม่สำเร็จ: ${error.message}`);
+      setNotice({ type: 'error', text: `ลบไม่สำเร็จ: ${error.message}` });
     } else {
       await loadBaseData();
       await loadDailyData();
+      setNotice({ type: 'info', text: `ลบแถวสินค้า "${item.name}" เรียบร้อยแล้ว` });
     }
   }
 
@@ -276,7 +341,7 @@ export default function SalesDashboard({ profile }: { profile: Profile }) {
     const found = entries.find(
       (e) => e.branch_code === branchCode && e.item_id === item.id && e.shift === shift
     );
-    if (!found || (found.val_1 === null && found.val_2 === null)) return '-';
+    if (!found || (found.val_1 === null && found.val_2 === null)) return null;
 
     const v1 = found.val_1 !== null ? found.val_1.toLocaleString() : '-';
     if (item.input_count === 2) {
@@ -288,221 +353,392 @@ export default function SalesDashboard({ profile }: { profile: Profile }) {
 
   const canChangeBranch = profile.role === 'admin' || profile.role === 'fc';
   const formLocked = isShiftSaved && !isEditMode;
+  const activeShiftMeta = SHIFTS.find((s) => s.key === activeShift)!;
+  const ActiveShiftIcon = activeShiftMeta.icon;
 
-  return (
-    <div className="space-y-6">
-      {/* แถบเลือกวันที่ + เลือกสาขา */}
-      <div className="bg-white rounded-xl shadow-sm border p-4 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <div>
-            <label className="block text-xs text-slate-500 mb-1">วันที่ยอดขาย</label>
-            <input
-              type="date"
-              value={saleDate}
-              onChange={(e) => setSaleDate(e.target.value)}
-              className="border rounded-lg px-3 py-1.5 text-sm"
-            />
+  const inputBaseClass =
+    'w-full border rounded-xl pl-3.5 pr-16 py-2.5 text-sm font-medium text-black bg-white placeholder:text-slate-400 transition-all outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 disabled:bg-slate-50 disabled:text-black disabled:border-slate-200 disabled:cursor-not-allowed';
+
+  // ตัวช่วยเรนเดอร์แต่ละแถวในฟอร์ม
+  function renderItemRow(item: SalesItem, index: number) {
+    const v = formValues[item.id] || { val_1: '', val_2: '' };
+    return (
+      <div
+        key={item.id}
+        className="px-5 py-3.5 grid grid-cols-1 md:grid-cols-12 items-center gap-3 hover:bg-slate-50/80 transition-colors"
+      >
+        <div className="md:col-span-4 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-6 h-6 rounded-lg bg-slate-100 text-slate-500 text-xs font-semibold flex items-center justify-center shrink-0">
+              {index + 1}
+            </span>
+            <div className="min-w-0">
+              <span className="text-sm font-semibold text-black block truncate">{item.name}</span>
+              {!item.is_fixed && (
+                <span className="inline-block text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200/70 px-2 py-0.5 rounded-full mt-0.5">
+                  สินค้าเพิ่มเติม
+                </span>
+              )}
+            </div>
           </div>
 
-          <div>
-            <label className="block text-xs text-slate-500 mb-1">สาขาที่กรอกข้อมูล</label>
-            <select
-              value={selectedBranch}
-              disabled={!canChangeBranch}
-              onChange={(e) => setSelectedBranch(e.target.value)}
-              className="border rounded-lg px-3 py-1.5 text-sm bg-white disabled:bg-slate-100"
+          {!item.is_fixed && (
+            <button
+              type="button"
+              onClick={() => handleDeleteProduct(item)}
+              className="text-slate-400 hover:text-red-600 hover:bg-red-50 p-1.5 rounded-lg transition-colors shrink-0 cursor-pointer"
+              title="ลบแถวสินค้านี้"
             >
-              {branches.map((b) => (
-                <option key={b.branch_code} value={b.branch_code}>
-                  สาขา {b.branch_code} {b.name ? `(${b.name})` : ''}
-                </option>
-              ))}
-            </select>
-          </div>
+              <Trash2 className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
-        {/* ปุ่มเลือกผลัด เช้า / บ่าย / ดึก */}
-        <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg">
-          {SHIFTS.map((s) => (
-            <button
-              key={s.key}
-              onClick={() => setActiveShift(s.key)}
-              className={`px-4 py-1.5 rounded-md text-sm font-medium transition ${
-                activeShift === s.key
-                  ? 'bg-blue-600 text-white shadow'
-                  : 'text-slate-600 hover:text-slate-900'
+        <div className="md:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* ช่องกรอกที่ 1 */}
+          <div className="relative">
+            <input
+              type="number"
+              step="any"
+              disabled={formLocked}
+              placeholder="เว้นว่างได้"
+              value={v.val_1}
+              onChange={(e) =>
+                setFormValues((prev) => ({
+                  ...prev,
+                  [item.id]: { ...v, val_1: e.target.value },
+                }))
+              }
+              className={`${inputBaseClass} ${
+                isEditMode ? 'border-amber-300 focus:border-amber-500 focus:ring-amber-500/20' : 'border-slate-300'
               }`}
-            >
-              {s.label}
-            </button>
-          ))}
+            />
+            <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-medium text-slate-600 bg-slate-100 px-2 py-1 rounded-md">
+              {item.unit_1}
+            </span>
+          </div>
+
+          {/* ช่องกรอกที่ 2 (เฉพาะแถวที่ใส่ 2 อย่าง) */}
+          {item.input_count === 2 && item.unit_2 && (
+            <div className="relative">
+              <input
+                type="number"
+                step="any"
+                disabled={formLocked}
+                placeholder="เว้นว่างได้"
+                value={v.val_2}
+                onChange={(e) =>
+                  setFormValues((prev) => ({
+                    ...prev,
+                    [item.id]: { ...v, val_2: e.target.value },
+                  }))
+                }
+                className={`${inputBaseClass} ${
+                  isEditMode ? 'border-amber-300 focus:border-amber-500 focus:ring-amber-500/20' : 'border-slate-300'
+                }`}
+              />
+              <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-medium text-slate-600 bg-slate-100 px-2 py-1 rounded-md">
+                {item.unit_2}
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6 text-black pb-12">
+      {/* แผงควบคุมหลัก: วันที่, สาขา และเลือกผลัด */}
+      <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+        <div className="h-1.5 bg-gradient-to-r from-blue-600 via-indigo-500 to-emerald-500" />
+        <div className="p-5 flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+          <div className="flex flex-wrap items-end gap-4">
+            {/* เลือกวันที่ */}
+            <div className="space-y-1.5">
+              <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 uppercase tracking-wide">
+                <Calendar className="w-3.5 h-3.5 text-blue-600" />
+                วันที่ยอดขาย
+              </label>
+              <input
+                type="date"
+                value={saleDate}
+                onChange={(e) => setSaleDate(e.target.value)}
+                className="border border-slate-300 rounded-xl px-3.5 py-2 text-sm font-medium text-black bg-white [color-scheme:light] focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 outline-none shadow-xs"
+              />
+            </div>
+
+            {/* เลือกสาขา */}
+            <div className="space-y-1.5">
+              <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 uppercase tracking-wide">
+                <Store className="w-3.5 h-3.5 text-indigo-600" />
+                สาขาที่กรอกข้อมูล
+              </label>
+              <select
+                value={selectedBranch}
+                disabled={!canChangeBranch}
+                onChange={(e) => setSelectedBranch(e.target.value)}
+                className="border border-slate-300 rounded-xl px-3.5 py-2 text-sm font-medium text-black bg-white disabled:bg-slate-100 disabled:text-black focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 outline-none shadow-xs min-w-44"
+              >
+                {branches.map((b) => (
+                  <option key={b.branch_code} value={b.branch_code} className="text-black bg-white">
+                    สาขา {b.branch_code} {b.name ? `(${b.name})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* ปุ่มเลือกผลัดพร้อมจุดสถานะการบันทึก */}
+          <div className="space-y-1.5">
+            <span className="block text-xs font-semibold text-slate-500 lg:text-right">
+              เลือกผลัดที่ต้องการบันทึก
+            </span>
+            <div className="inline-flex flex-wrap items-center gap-1.5 bg-slate-100/90 p-1.5 rounded-xl border border-slate-200/70">
+              {SHIFTS.map((s) => {
+                const Icon = s.icon;
+                const isActive = activeShift === s.key;
+                const done = savedShiftsMap[s.key];
+                return (
+                  <button
+                    key={s.key}
+                    type="button"
+                    onClick={() => setActiveShift(s.key)}
+                    className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all cursor-pointer ${
+                      isActive ? s.activeClass : 'text-slate-600 hover:text-black hover:bg-white/70'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                    <span>{s.label}</span>
+                    {done && (
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          isActive ? 'bg-emerald-300 ring-2 ring-white/40' : 'bg-emerald-500'
+                        }`}
+                        title="บันทึกแล้ว"
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       </div>
 
+      {/* แถบแจ้งเตือน */}
       {notice && (
-        <div className="bg-blue-50 border border-blue-200 text-blue-800 px-4 py-3 rounded-lg text-sm">
-          {notice}
+        <div
+          className={`flex items-center justify-between gap-3 px-4 py-3.5 rounded-xl border text-sm font-medium shadow-xs ${
+            notice.type === 'error'
+              ? 'bg-red-50 border-red-200 text-red-800'
+              : notice.type === 'success'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-blue-50 border-blue-200 text-blue-800'
+          }`}
+        >
+          <div className="flex items-center gap-2.5">
+            {notice.type === 'error' ? (
+              <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+            )}
+            <span>{notice.text}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setNotice(null)}
+            className="p-1 rounded-lg hover:bg-black/5 transition-colors cursor-pointer"
+            aria-label="ปิดการแจ้งเตือน"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
-      {/* กรณียังไม่สร้างตารางของวันนั้น */}
-      {!loading && !sheetId ? (
-        <div className="bg-white rounded-xl border p-10 text-center space-y-4">
-          <p className="text-slate-600">ยังไม่มีตารางยอดขายสำหรับวันที่ {saleDate}</p>
+      {/* สถานะกำลังโหลด */}
+      {loading ? (
+        <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center space-y-3">
+          <div className="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="text-sm text-slate-500 font-medium">กำลังโหลดข้อมูลยอดขายวันที่ {saleDate}...</p>
+        </div>
+      ) : !sheetId ? (
+        /* กรณียังไม่สร้างตารางของวันนั้น */
+        <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-12 text-center space-y-5 shadow-xs">
+          <div className="w-16 h-16 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto">
+            <CalendarPlus className="w-8 h-8" />
+          </div>
+          <div className="space-y-1">
+            <h3 className="text-lg font-bold text-slate-900">ยังไม่มีตารางยอดขายประจำวัน</h3>
+            <p className="text-sm text-slate-500">
+              กดปุ่มด้านล่างเพื่อเปิดตารางสำหรับวันที่{' '}
+              <span className="font-semibold text-black">{saleDate}</span>
+            </p>
+          </div>
           <button
+            type="button"
             onClick={handleCreateDailySheet}
             disabled={saving}
-            className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-lg text-sm font-medium"
+            className="inline-flex items-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-6 py-3 rounded-xl text-sm font-semibold shadow-md shadow-blue-500/20 disabled:opacity-50 transition-all cursor-pointer"
           >
-            <CalendarPlus className="w-4 h-4" /> สร้างตารางยอดขายประจำวัน
+            <CalendarPlus className="w-4 h-4" />
+            {saving ? 'กำลังสร้างตาราง...' : 'สร้างตารางยอดขายประจำวัน'}
           </button>
         </div>
       ) : (
         <>
-          {/* ส่วนที่ 1: ฟอร์มกรอกข้อมูลผลัดที่เลือก */}
-          <div className="bg-white rounded-xl shadow-sm border overflow-hidden">
-            <div className="p-4 border-b bg-slate-50 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <h2 className="font-bold text-slate-800">
-                  กรอกข้อมูล สาขา {selectedBranch} — {SHIFTS.find((s) => s.key === activeShift)?.label}
-                </h2>
-                {isShiftSaved && (
-                  <span className="inline-flex items-center gap-1 text-xs font-medium bg-emerald-100 text-emerald-700 px-2.5 py-0.5 rounded-full">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> บันทึกแล้ว (กันบันทึกซ้ำ)
-                  </span>
-                )}
+          {/* ส่วนที่ 1: การ์ดฟอร์มกรอกข้อมูลผลัดที่เลือก */}
+          <div
+            className={`bg-white rounded-2xl shadow-sm border overflow-hidden transition-all ${
+              isEditMode ? 'border-amber-300 ring-2 ring-amber-400/20' : 'border-slate-200/80'
+            }`}
+          >
+            {/* หัวการ์ดฟอร์ม */}
+            <div className="px-5 py-4 border-b border-slate-200/80 bg-gradient-to-r from-slate-50 to-white flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                  <ActiveShiftIcon className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-base font-bold text-slate-900">
+                      สาขา {selectedBranch} — {activeShiftMeta.label}
+                    </h2>
+                    {isShiftSaved && !isEditMode && (
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                        <Lock className="w-3 h-3" /> บันทึกแล้ว (ล็อกกันซ้ำ)
+                      </span>
+                    )}
+                    {isEditMode && (
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200 px-2.5 py-0.5 rounded-full">
+                        <Edit3 className="w-3 h-3" /> กำลังแก้ไขข้อมูล
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {activeShift === 'night'
+                      ? 'เมื่อบันทึกผลัดดึก ระบบจะคำนวณผลรวมทั้งวัน (SUM) ให้อัตโนมัติ'
+                      : 'ช่องที่ไม่มีรายการสามารถเว้นว่างไว้ได้ (บันทึกเป็น NULL)'}
+                  </p>
+                </div>
               </div>
 
               <div className="flex items-center gap-2">
                 {isShiftSaved && !isEditMode ? (
                   <button
+                    type="button"
                     onClick={() => setIsEditMode(true)}
-                    className="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-white px-4 py-2 rounded-lg text-sm font-medium"
+                    className="inline-flex items-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-white px-4 py-2.5 rounded-xl text-sm font-semibold shadow-sm transition-all cursor-pointer"
                   >
                     <Edit3 className="w-4 h-4" /> แก้ไขข้อมูล
                   </button>
                 ) : (
-                  <button
-                    onClick={handleSaveShift}
-                    disabled={saving}
-                    className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium disabled:opacity-50"
-                  >
-                    <Save className="w-4 h-4" />
-                    {saving ? 'กำลังบันทึก...' : isEditMode ? 'บันทึกการแก้ไข' : 'บันทึกตารางผลัดนี้'}
-                  </button>
+                  <>
+                    {isEditMode && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          resetFormFromEntries();
+                          setIsEditMode(false);
+                        }}
+                        className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer"
+                      >
+                        <RotateCcw className="w-4 h-4" /> ยกเลิก
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleSaveShift}
+                      disabled={saving}
+                      className="inline-flex items-center gap-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-5 py-2.5 rounded-xl text-sm font-semibold shadow-md shadow-blue-500/20 disabled:opacity-50 transition-all cursor-pointer"
+                    >
+                      <Save className="w-4 h-4" />
+                      {saving
+                        ? 'กำลังบันทึก...'
+                        : isEditMode
+                          ? 'บันทึกการแก้ไข'
+                          : 'บันทึกตารางผลัดนี้'}
+                    </button>
+                  </>
                 )}
               </div>
             </div>
 
-            <div className="divide-y">
-              {items.map((item) => {
-                const v = formValues[item.id] || { val_1: '', val_2: '' };
-                return (
-                  <div
-                    key={item.id}
-                    className="px-4 py-3 grid grid-cols-1 sm:grid-cols-12 items-center gap-3 hover:bg-slate-50"
-                  >
-                    <div className="sm:col-span-4 flex items-center justify-between">
-                      <span className="text-sm font-medium text-slate-800">
-                        {item.name}
-                        {!item.is_fixed && (
-                          <span className="ml-2 text-xs text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded">
-                            สินค้าเพิ่มเติม
-                          </span>
-                        )}
-                      </span>
-                      {!item.is_fixed && (
-                        <button
-                          onClick={() => handleDeleteProduct(item)}
-                          className="text-slate-400 hover:text-red-600 p-1"
-                          title="ลบแถวสินค้านี้"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="sm:col-span-8 flex flex-wrap gap-3">
-                      <div className="flex items-center gap-2 flex-1 min-w-40">
-                        <input
-                          type="number"
-                          step="any"
-                          disabled={formLocked}
-                          placeholder="เว้นว่าง = NULL"
-                          value={v.val_1}
-                          onChange={(e) =>
-                            setFormValues((prev) => ({
-                              ...prev,
-                              [item.id]: { ...v, val_1: e.target.value },
-                            }))
-                          }
-                          className="w-full border rounded-lg px-3 py-1.5 text-sm disabled:bg-slate-100 disabled:text-slate-500"
-                        />
-                        <span className="text-xs text-slate-500 w-12 shrink-0">{item.unit_1}</span>
-                      </div>
-
-                      {item.input_count === 2 && item.unit_2 && (
-                        <div className="flex items-center gap-2 flex-1 min-w-40">
-                          <input
-                            type="number"
-                            step="any"
-                            disabled={formLocked}
-                            placeholder="เว้นว่าง = NULL"
-                            value={v.val_2}
-                            onChange={(e) =>
-                              setFormValues((prev) => ({
-                                ...prev,
-                                [item.id]: { ...v, val_2: e.target.value },
-                              }))
-                            }
-                            className="w-full border rounded-lg px-3 py-1.5 text-sm disabled:bg-slate-100 disabled:text-slate-500"
-                          />
-                          <span className="text-xs text-slate-500 w-12 shrink-0">{item.unit_2}</span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+            {/* กลุ่มที่ 1: 11 รายการมาตรฐาน */}
+            <div className="px-5 py-2 bg-slate-100/70 border-b border-slate-200/70 flex items-center gap-2 text-xs font-bold text-slate-600 uppercase tracking-wider">
+              <Layers className="w-3.5 h-3.5 text-blue-600" />
+              รายการยอดขายหลัก ({fixedItems.length} รายการมาตรฐาน)
+            </div>
+            <div className="divide-y divide-slate-100">
+              {fixedItems.map((item, idx) => renderItemRow(item, idx))}
             </div>
 
-            {/* ฟอร์มเพิ่มแถวสินค้าใหม่ (หน่วย = ชุด) */}
+            {/* กลุ่มที่ 2: สินค้าเพิ่มเติม (ถ้ามี) */}
+            {customItems.length > 0 && (
+              <>
+                <div className="px-5 py-2 bg-amber-50/70 border-y border-amber-200/60 flex items-center gap-2 text-xs font-bold text-amber-800 uppercase tracking-wider">
+                  <PackagePlus className="w-3.5 h-3.5 text-amber-600" />
+                  รายการสินค้าเพิ่มเติม ({customItems.length} รายการ • หน่วย: ชุด)
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {customItems.map((item, idx) => renderItemRow(item, fixedItems.length + idx))}
+                </div>
+              </>
+            )}
+
+            {/* ฟอร์มเพิ่มแถวสินค้าใหม่ */}
             <form
               onSubmit={handleAddProduct}
-              className="p-4 bg-slate-50 border-t flex flex-wrap items-center gap-2"
+              className="p-4 sm:p-5 bg-slate-50/90 border-t border-slate-200/80 flex flex-wrap items-center gap-3"
             >
+              <div className="flex items-center gap-2 text-slate-600 shrink-0">
+                <PackagePlus className="w-4 h-4 text-indigo-600" />
+                <span className="text-xs font-semibold">เพิ่มสินค้าใหม่:</span>
+              </div>
               <input
                 type="text"
                 value={newProductName}
                 onChange={(e) => setNewProductName(e.target.value)}
-                placeholder="เพิ่มชื่อสินค้าใหม่ (หน่วย: ชุด) เพื่อแสดงให้ทุกสาขากรอก..."
-                className="flex-1 min-w-60 border rounded-lg px-3 py-2 text-sm bg-white"
+                placeholder="พิมพ์ชื่อสินค้า (หน่วย: ชุด) เพื่อแสดงให้ทุกสาขากรอก..."
+                className="flex-1 min-w-60 border border-slate-300 rounded-xl px-3.5 py-2 text-sm text-black bg-white placeholder:text-slate-400 focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 outline-none"
               />
               <button
                 type="submit"
-                className="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg text-sm font-medium"
+                className="inline-flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white px-4 py-2 rounded-xl text-sm font-semibold shadow-xs transition-all cursor-pointer"
               >
                 <Plus className="w-4 h-4" /> เพิ่มแถวสินค้า
               </button>
             </form>
           </div>
 
-          {/* ส่วนที่ 2: ตารางแสดงยอดขายของวันนั้นๆ หลังบันทึก (คอลัมน์เรียงตามเลขสาขาน้อยไปมาก) */}
+          {/* ส่วนที่ 2: ตารางแสดงยอดขายของวันนั้นๆ หลังบันทึก (เรียงเลขสาขาน้อยไปมาก) */}
           {entries.length > 0 && (
-            <div className="bg-white rounded-xl shadow-sm border overflow-hidden">
-              <div className="p-4 border-b flex flex-wrap items-center justify-between gap-3">
-                <h2 className="font-bold text-slate-800">
-                  ตารางยอดขายประจำวันที่ {saleDate} (เรียงตามเลขสาขา)
-                </h2>
-                <div className="flex gap-1 bg-slate-100 p-1 rounded-lg">
+            <div className="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-200/80 bg-gradient-to-r from-emerald-50/60 to-white flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                    <Table2 className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h2 className="font-bold text-slate-900 text-base">
+                      ตารางยอดขายประจำวันที่ {saleDate}
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      เรียงคอลัมน์ตามเลขสาขาจากน้อยไปมาก ({branches.length} สาขา)
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200/70">
                   {ALL_TABLE_SHIFTS.map((s) => (
                     <button
                       key={s.key}
+                      type="button"
                       onClick={() => setViewTableShift(s.key)}
-                      className={`px-3 py-1 rounded-md text-xs font-medium ${
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                         viewTableShift === s.key
-                          ? 'bg-emerald-600 text-white shadow'
-                          : 'text-slate-600'
+                          ? s.activeClass
+                          : 'text-slate-600 hover:text-black'
                       }`}
                     >
                       {s.label}
@@ -512,39 +748,74 @@ export default function SalesDashboard({ profile }: { profile: Profile }) {
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full text-sm text-left border-collapse">
+                <table className="w-full text-sm text-left border-collapse text-black">
                   <thead>
-                    <tr className="bg-slate-100 text-slate-700 border-b">
-                      <th className="py-2.5 px-4 font-semibold sticky left-0 bg-slate-100 min-w-40">
+                    <tr className="bg-slate-100/90 text-slate-800 border-b border-slate-200">
+                      <th className="py-3 px-5 font-bold sticky left-0 z-10 bg-slate-100 min-w-44 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.08)]">
                         รายการ
                       </th>
-                      <th className="py-2.5 px-3 font-semibold text-center min-w-22.5">หน่วย</th>
-                      {branches.map((b) => (
-                        <th
-                          key={b.branch_code}
-                          className="py-2.5 px-4 font-semibold text-right min-w-32.5"
-                        >
-                          สาขา {b.branch_code}
-                        </th>
-                      ))}
+                      <th className="py-3 px-3 font-bold text-center min-w-24">หน่วย</th>
+                      {branches.map((b) => {
+                        const isCurrent = b.branch_code === selectedBranch;
+                        return (
+                          <th
+                            key={b.branch_code}
+                            className={`py-3 px-4 font-bold text-right min-w-36 ${
+                              isCurrent ? 'bg-blue-50/80 text-blue-900' : ''
+                            }`}
+                          >
+                            <div>สาขา {b.branch_code}</div>
+                            {b.name && (
+                              <div className="text-[11px] font-normal text-slate-500 truncate max-w-32 ml-auto">
+                                {b.name}
+                              </div>
+                            )}
+                          </th>
+                        );
+                      })}
                     </tr>
                   </thead>
-                  <tbody className="divide-y">
-                    {items.map((item) => (
-                      <tr key={item.id} className="hover:bg-slate-50">
-                        <td className="py-2 px-4 font-medium text-slate-800 sticky left-0 bg-white">
-                          {item.name}
-                        </td>
-                        <td className="py-2 px-3 text-center text-xs text-slate-500">
-                          {item.input_count === 2 ? `${item.unit_1} / ${item.unit_2}` : item.unit_1}
-                        </td>
-                        {branches.map((b) => (
-                          <td key={b.branch_code} className="py-2 px-4 text-right tabular-nums">
-                            {getCellDisplay(b.branch_code, item, viewTableShift)}
+                  <tbody className="divide-y divide-slate-100">
+                    {items.map((item, idx) => {
+                      const rowBg = !item.is_fixed
+                        ? 'bg-amber-50/30'
+                        : idx % 2 === 0
+                          ? 'bg-white'
+                          : 'bg-slate-50/50';
+
+                      return (
+                        <tr key={item.id} className={`${rowBg} hover:bg-blue-50/30 transition-colors`}>
+                          <td
+                            className={`py-2.5 px-5 font-semibold text-black sticky left-0 z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)] ${
+                              !item.is_fixed ? 'bg-amber-50' : idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'
+                            }`}
+                          >
+                            {item.name}
                           </td>
-                        ))}
-                      </tr>
-                    ))}
+                          <td className="py-2.5 px-3 text-center">
+                            <span className="inline-block text-xs font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
+                              {item.input_count === 2
+                                ? `${item.unit_1} / ${item.unit_2}`
+                                : item.unit_1}
+                            </span>
+                          </td>
+                          {branches.map((b) => {
+                            const val = getCellDisplay(b.branch_code, item, viewTableShift);
+                            const isCurrent = b.branch_code === selectedBranch;
+                            return (
+                              <td
+                                key={b.branch_code}
+                                className={`py-2.5 px-4 text-right tabular-nums ${
+                                  isCurrent ? 'bg-blue-50/30' : ''
+                                } ${val ? 'font-medium text-black' : 'text-slate-300'}`}
+                              >
+                                {val ?? '—'}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

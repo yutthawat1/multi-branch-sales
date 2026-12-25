@@ -167,7 +167,7 @@ export default function LoginPage() {
     <div className="min-h-screen flex items-center justify-center bg-slate-100 p-4 text-black">
       <div className="w-full max-w-md bg-white rounded-2xl shadow-lg p-6 space-y-6">
         <div className="text-center">
-          <h1 className="text-2xl font-bold text-slate-900">ระบบยอดขายรายวันหลายสาขา</h1>
+          <h1 className="text-2xl font-bold text-slate-900">ระบบยอดขายรายวัน</h1>
           <p className="text-sm text-slate-500 mt-1">
             {mode === 'login' ? 'เข้าสู่ระบบด้วย Gmail ของคุณ' : 'ลงทะเบียนผู้ใช้งานใหม่'}
           </p>
